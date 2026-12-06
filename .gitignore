@@ -1,0 +1,7 @@
+*.exe
+*.bak
+*.txt
+!Weintek_Event_Sablon.tsv
+dist/
+ui_preview.png
+KULLANIM_TR.md
