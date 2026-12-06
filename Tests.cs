@@ -31,29 +31,29 @@ static class Tests {
   Func<string,int,string,string,DbInfo> db=(name,number,folder,members)=>{string p=Path.Combine(dir,"w_"+name+".xml");File.WriteAllText(p,"<Document><SW.Blocks.InstanceDB><AttributeList><Name>"+name+"</Name><Number>"+number+"</Number><MemoryLayout>Standard</MemoryLayout><Interface><Sections><Section Name=\"Static\">"+members+"</Section></Sections></Interface></AttributeList></SW.Blocks.InstanceDB></Document>");var i=ConvertTags.Parse(p,"TEST");i.PlcName="PLC_1";i.Folder=folder;return i;};
   var analogFault=string.Concat(new[]{"sensorFault","HH","H","L","LL"}.Select((n,i)=>off(n,i,null)))+off("constantValue",9,null);
   var dbs=new List<DbInfo>{db("drumEmergencyDB",4,"DB.digital",off("atRed",32,null)),db("circulationDutyDB",21,"DB.controlFlex",off("fault",128,off("trip",128,null)+off("feedBack",129,null))),
-   db("ocs1OrpInDB",44,"DB.analog",off("fault",480,analogFault)),db("optimizedDB",70,"DB.digital",off("atRed",-1,null)),db("generalDB",34,"DB.general",off("other",0,null))};
+   db("ocs1OrpInDB",44,"DB.analog",off("fault",480,analogFault)),db("optimizedDB",70,"DB.digital",off("atRed",-1,null)),db("generalDB",34,"DB.general",off("other",0,null)),db("drumDB",34,"DB.general","<Member Name=\"washFaultStatus\" Datatype=\"Word\"><AttributeList><IntegerAttribute Name=\"Offset\">480</IntegerAttribute></AttributeList></Member>")};dbs.Last().InstanceOfName="Drum";
   string xls=Path.Combine(dir,"weintek.xls");var report=WeintekAlarms.Generate(xls,"Siemens S7-1200/S7-1500",dbs);File.WriteAllLines(Path.Combine(dir,"weintek_report.csv"),report);
-  if(report.Count(r=>r.Contains(";ADD;"))!=3||report.Count(r=>r.Contains(";HELD;"))!=2||!report.Last().Contains("9 Weintek"))throw new Exception("Weintek counts: "+string.Join(" / ",report));
-  if(WeintekAlarms.Address(40,61*8+1)!="DBnBit-4000611"||WeintekAlarms.Address(4,32)!="DBnBit-400040"||WeintekAlarms.Address(21,129)!="DBnBit-2100161")throw new Exception("Weintek address format");
+  if(report.Count(r=>r.Contains(";ADD;"))!=4||report.Count(r=>r.Contains(";HELD;"))!=2||!report.Last().Contains("10 Weintek"))throw new Exception("Weintek counts: "+string.Join(" / ",report));
+  if(WeintekAlarms.Address(40,61*8+1)!="DBnBit-4000611"||WeintekAlarms.Address(4,32)!="DBnBit-400040"||WeintekAlarms.Address(21,129)!="DBnBit-2100161")throw new Exception("Weintek address format");if(WeintekAlarms.WordAddress(34,480)!="DBn-340060")throw new Exception("Weintek word address");
   var m=WeintekAlarms.Members(Path.Combine(dir,"w_ocs1OrpInDB.xml"));if(m["fault.constantValue"].Item2!=489||m["fault.sensorFault"].Item2!=480)throw new Exception("Weintek relative offset");
  }
  static void RunHmiCore(string template,string dir){if(template==null)return;
   Func<string,string,string,string,string,DbInfo> db=(name,fb,member,type,layout)=>{string p=Path.Combine(dir,name+".xml");File.WriteAllText(p,"<Document><SW.Blocks."+(fb==null?"GlobalDB":"InstanceDB")+"><AttributeList>"+(fb==null?"":"<InstanceOfName>"+fb+"</InstanceOfName>")+"<MemoryLayout>"+layout+"</MemoryLayout><Name>"+name+"</Name><Number>"+(500+name.Length)+"</Number><Interface><Sections><Section Name=\"Static\"><Member Name=\""+member+"\" Datatype=\""+type+"\"/></Section></Sections></Interface></AttributeList></SW.Blocks."+(fb==null?"GlobalDB":"InstanceDB")+"></Document>");return ConvertTags.Parse(p,"TEST");};
   var dbs=new List<DbInfo>{db("tankLevelDB","Analog","alarm","Word","Optimized"),db("odtPressureDB","Analog","alarm","Word","Optimized"),db("pumpDB","ControlFlex","alarm","UInt","Standard"),db("operationLogs",null,"w1","Word","Standard"),db("badStatusDB","DigitalStatus","status","Bool","Standard")};
   string output=Path.Combine(dir,"hmi_out.xlsx");var report=HmiAlarms.Generate(template,output,dbs);File.WriteAllLines(Path.Combine(dir,"hmi_report.csv"),report);
-  var oldRows=new Book(template,1).Rows("DiscreteAlarms");var rows=new Book(output,1).Rows("DiscreteAlarms");if(rows.Count!=oldRows.Count+9)throw new Exception("HMI row count: "+rows.Count);
+  var oldRows=new Book(template,1).Rows("DiscreteAlarms");var rows=new Book(output,1).Rows("DiscreteAlarms");if(rows.Count!=oldRows.Count+10)throw new Exception("HMI row count: "+rows.Count);
   for(int i=0;i<oldRows.Count;i++)foreach(var p in oldRows[i])if(rows[i][p.Key]!=p.Value)throw new Exception("HMI existing data changed");
   int maxOld=oldRows.Max(r=>int.Parse(r["ID"]));if(rows.Skip(oldRows.Count).Select((r,i)=>int.Parse(r["ID"])!=maxOld+1+i).Any(x=>x))throw new Exception("HMI ID sequence");
   var ll=rows.Single(r=>r["Trigger tag"]=="tankLevelDB_alarm"&&r["Trigger bit"]=="4");if(ll["Name"]!="tankLevelLL"||ll["Class"]!="Errors"||!ll.Values.Contains("Tank Level Low Low Level."))throw new Exception("HMI analog rule");
   var cf=rows.Single(r=>r["Trigger tag"]=="odtPressureDB_alarm"&&r["Trigger bit"]=="9");if(cf["Name"]!="odtPressureConstFault"||!cf.Values.Contains("Odt Pressure Constant Value Fault."))throw new Exception("HMI analog bit 9");
-  if(rows.Count(r=>r["Trigger tag"]=="pumpDB_alarm")!=2||rows.Count(r=>r["Trigger tag"]=="odtPressureDB_alarm")!=6)throw new Exception("HMI controlFlex/existing bits");
+  if(rows.Count(r=>r["Trigger tag"]=="pumpDB_alarm")!=3||rows.Count(r=>r["Trigger tag"]=="odtPressureDB_alarm")!=6)throw new Exception("HMI controlFlex/existing bits");
   if(report.Count(r=>r.Contains(";HELD;"))!=2||report.Count(r=>r.Contains(";ADD;"))!=3)throw new Exception("HMI held/add count");
   string again=Path.Combine(dir,"hmi_again.xlsx");if(HmiAlarms.Generate(output,again,dbs).Any(r=>r.Contains(";ADD;")))throw new Exception("HMI duplicate created");
   // Sablonsuz: bos Excel TIA exportuyla ayni basliklara sahip olmali, ID 1'den baslamali.
   string empty=Path.Combine(dir,"hmi_empty.xlsx"),fresh=Path.Combine(dir,"hmi_fresh.xlsx");HmiAlarms.CreateEmpty(empty);
   if(!new Book(template,1).Headers("DiscreteAlarms").SequenceEqual(new Book(empty,1).Headers("DiscreteAlarms")))throw new Exception("HMI empty headers differ from TIA export");
-  HmiAlarms.Generate(empty,fresh,dbs);var freshRows=new Book(fresh,1).Rows("DiscreteAlarms");if(freshRows.Count!=14||freshRows[0]["ID"]!="1"||freshRows[13]["ID"]!="14")throw new Exception("HMI fresh file: "+freshRows.Count);
-  string saved=Path.Combine(dir,"hmi_saved.xlsx");File.WriteAllText(saved,"eski");ConvertTags.SaveNew(saved,stage=>HmiAlarms.Generate(empty,stage,dbs));if(new Book(saved,1).Rows("DiscreteAlarms").Count!=14)throw new Exception("SaveNew overwrite");
+  HmiAlarms.Generate(empty,fresh,dbs);var freshRows=new Book(fresh,1).Rows("DiscreteAlarms");if(freshRows.Count!=15||freshRows[0]["ID"]!="1"||freshRows[14]["ID"]!="15")throw new Exception("HMI fresh file: "+freshRows.Count);
+  string saved=Path.Combine(dir,"hmi_saved.xlsx");File.WriteAllText(saved,"eski");ConvertTags.SaveNew(saved,stage=>HmiAlarms.Generate(empty,stage,dbs));if(new Book(saved,1).Rows("DiscreteAlarms").Count!=15)throw new Exception("SaveNew overwrite");
  }
 }
 }

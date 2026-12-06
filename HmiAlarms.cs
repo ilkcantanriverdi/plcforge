@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -14,7 +14,12 @@ public static class HmiAlarms {
  // WinCC_Alarm_Uretici_V2 ile ayni FB -> uye/bit kurallari.
  public static Tuple<string,Rule[]> RulesFor(string fb){switch((fb??"").ToLowerInvariant()){
   case "analog":return Tuple.Create("alarm",new[]{R(0,"SensFault","Sensor Fault","Errors",Sensor),R(1,"HH","High High Level","Errors","Level is above the high high setpoint."),R(2,"H","High Level","Warnings","Level is above the high setpoint."),R(3,"L","Low Level","Warnings","Level dropped below the low setpoint."),R(4,"LL","Low Low Level","Errors","Level dropped below the low low setpoint."),R(9,"ConstFault","Constant Value Fault","Errors","Sensor value has not changed within the monitoring time. Check the sensor and its wiring.")});
-  case "controlflex":case "controlflexvfd":return Tuple.Create("alarm",new[]{R(0,"Trip","Trip","Errors",null),R(1,"Feedback","Feedback","Errors","Run command sent but no feedback received.")});
+  case "controlflex":return Tuple.Create("alarm",new[]{R(0,"Trip","Trip","Errors",null),R(1,"Feedback","Feedback","Errors","Run command sent but no feedback received."),R(2,"WorkTime","Working Time Fault","Errors","Working hours reached the set limit. Service the motor and reset the counter.")});
+  case "controlflexvfd":return Tuple.Create("alarm",new[]{R(0,"Trip","Trip","Errors",null),R(1,"Feedback","Feedback","Errors","Run command sent but no feedback received.")});
+  case "valve":return Tuple.Create("alarm",new[]{R(0,"NotClosed","Not Closed","Errors","Close command active but the closed limit switch is not reached."),R(1,"NotOpened","Not Opened","Errors","Open command active but the opened limit switch is not reached."),R(2,"BothLimits","Both Limit Switches Active","Errors","Opened and closed limit switches are active at the same time. Check the switches.")});
+  case "drum":return Tuple.Create("washFaultStatus",new[]{R(0,"Overwash","Overwash Fault","Errors","Washing repeated too many times in a row while the water level sensor stays active.")});
+  case "jumo":return Tuple.Create("alarm",new[]{R(0,"ComFault","Communication Fault","Errors","No data change from the Jumo device for 60 s. Check the Modbus TCP connection.")});
+  case "probechange":return Tuple.Create("status",new[]{R(0,"","Probe Change Time Expired","Errors","Probe change interval reached. Replace the probe and reset the counter.")});
   case "digitalstatus":return Tuple.Create("status",new[]{R(0,"","","Errors",null)});
   case "maintanence":return Tuple.Create("alarm",new[]{R(0,"","Maintenance Time Expired","Errors","Scheduled maintenance interval reached.")});
  }return null;}

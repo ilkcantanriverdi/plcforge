@@ -1,5 +1,5 @@
 # PLCForge — DB tools for TIA Portal (WinCC 8.1 / Siemens HMI / Weintek)
-Version 1.9.0 · Developed by I.T
+Version 1.9.1 · Developed by I.T
 
 Reads the DBs of a TIA Portal project through TIA Openness and generates:
 - **WinCC 8.1** tag Excel (Configuration Studio import)
@@ -27,14 +27,21 @@ Needs a tag export from WinCC Configuration Studio as template (connections and 
 ### Siemens HMI
 Existing alarm export is optional; without it a new file is created (IDs from 1). Rules:
 - Analog: alarm bit 0 SensFault, 1 HH, 2 H (Warning), 3 L (Warning), 4 LL, 9 Constant Value Fault
-- ControlFlex / ControlFlexVfd: alarm bit 0 Trip, 1 Feedback
+- ControlFlex: alarm bit 0 Trip, 1 Feedback, 2 Working Time Fault
+- ControlFlexVfd: alarm bit 0 Trip, 1 Feedback
+- Valve: alarm bit 0 Not Closed, 1 Not Opened, 2 Both Limit Switches Active
+- Drum: washFaultStatus bit 0 Overwash Fault
+- Jumo: alarm bit 0 Communication Fault
+- ProbeChange: status bit 0 Probe Change Time Expired
 - DigitalStatus: status bit 0
 - Maintanence: alarm bit 0
 
 Trigger tag is `<DB>_alarm` / `<DB>_status`; it must exist in the HMI. Import in TIA: HMI alarms > Discrete alarms > Import.
 
 ### Weintek EasyBuilder Pro
-Members: `atRed`; `fault.trip` (MP-CB Trip), `fault.feedBack` (Not Running); `fault.sensorFault/HH/H/L/LL/constantValue`. H and L are Category 1, the rest Category 0.
+Bit alarms (Bool members): `atRed`; `fault.trip` (MP-CB Trip), `fault.feedBack` (Not Running), `fault.workingTimeFault`; `fault.sensorFault/HH/H/L/LL/constantValue`. H and L are Category 1, the rest Category 0.
+
+Word alarms (active while the word is > 0, address `DBn-<DB><4-digit byte>`): Valve `alarm` (Position Fault), Drum `washFaultStatus` (Overwash Fault), Jumo `alarm` (Communication Fault), ProbeChange `status` (Probe Change Time Expired).
 - Tag path `<PLC>.Blocks.<folders>.<DB>.<member>`; TIA tags must be imported into EBPro first.
 - Address `DBnBit-<DB><4-digit byte><bit>` — requires a Standard (non-optimized) DB.
 - Import in EBPro: Event (Alarm) Log > Import. Try on a project copy first.

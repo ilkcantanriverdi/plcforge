@@ -161,7 +161,7 @@ public class MainForm:Form {
  void WithExports(List<BlockRef> selected,Action<List<DbInfo>> use){
   string scratch=Path.Combine(Path.GetTempPath(),"TiaWincc_"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(scratch);
   try{var data=new List<DbInfo>();int k=0;
-   foreach(var b in selected){k++;string p=Path.Combine(scratch,"DB"+b.Number+"_"+Safe(b.Name)+".xml");try{Write(k+"/"+selected.Count+" DB"+b.Number+" "+b.Name);b.Block.Export(new FileInfo(p),ExportOptions.WithDefaults|ExportOptions.WithReadOnly);var info=ConvertTags.Parse(p,b.Plc);info.PlcName=b.PlcName;info.Folder=b.Folder;data.Add(info);}catch(Exception e){data.Add(new DbInfo{Plc=b.Plc,PlcName=b.PlcName,Folder=b.Folder,Name=b.Name,Number=b.Number,Layout=b.Layout,Error="Export/read: "+e.Message});}}
+   foreach(var b in selected){k++;string p=Path.Combine(scratch,"DB"+b.Number+"_"+Safe(b.Name)+".xml");try{Write(k+"/"+selected.Count+" DB"+b.Number+" "+b.Name);b.Block.Export(new FileInfo(p),ExportOptions.WithDefaults|ExportOptions.WithReadOnly);var info=ConvertTags.Parse(p,b.Plc);var inst=b.Block as InstanceDB;if(string.IsNullOrEmpty(info.InstanceOfName)&&inst!=null)info.InstanceOfName=inst.InstanceOfName;info.PlcName=b.PlcName;info.Folder=b.Folder;data.Add(info);}catch(Exception e){data.Add(new DbInfo{Plc=b.Plc,PlcName=b.PlcName,Folder=b.Folder,Name=b.Name,Number=b.Number,Layout=b.Layout,Error="Export/read: "+e.Message});}}
    use(data);
   }finally{string resolved=Path.GetFullPath(scratch),tempRoot=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;if(resolved.StartsWith(tempRoot,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(resolved).StartsWith("TiaWincc_",StringComparison.Ordinal))Directory.Delete(resolved,true);}
  }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,10 +9,11 @@ using System.Xml.Linq;
 namespace TiaWincc {
 // Weintek EasyBuilder Pro "Event (Alarm) Log" .xls exportu: her alarm bir Bool uye, kullanici tanimli (TIA) tag + mutlak DBnBit adresi.
 public static class WeintekAlarms {
- // uye yolu, metin eki, kategori (0 = hata, 1 = uyari). Ornek weintekAlarm.xls'ten.
+ // member path, text suffix, category (0 = error, 1 = warning), FB type ("" = any), kind. Bit = Bool member; Word = alarm while the word is > 0.
  static readonly string[][] Rules={
   new[]{"atRed","","0"},
-  new[]{"fault.trip","MP-CB Trip","0"},new[]{"fault.feedBack","Not Running","0"},
+  new[]{"fault.trip","MP-CB Trip","0"},new[]{"fault.feedBack","Not Running","0"},new[]{"fault.workingTİmeFault","Working Time Fault","0"},new[]{"fault.workingTimeFault","Working Time Fault","0"},
+  new[]{"alarm","Position Fault","0","Valve","word"},new[]{"washFaultStatus","Overwash Fault","0","Drum","word"},new[]{"alarm","Communication Fault","0","Jumo","word"},new[]{"status","Probe Change Time Expired","0","ProbeChange","word"},
   new[]{"fault.sensorFault","Sensor Fault","0"},new[]{"fault.HH","High High Level","0"},new[]{"fault.H","High Level","1"},new[]{"fault.L","Low Level","1"},new[]{"fault.LL","Low Low Level","0"},new[]{"fault.constantValue","Constant Value","0"}};
  public class Sheet {public string[] Version,Headers;public List<string[]> Rows=new List<string[]>();}
  public static Sheet Template(){using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("TiaWincc.Weintek_Event_Sablon.tsv"))using(var r=new StreamReader(s,Encoding.UTF8)){var l=r.ReadToEnd().Split('\n');var t=new Sheet{Version=l[0].Split('\t'),Headers=l[1].Split('\t')};t.Rows.Add(l[2].Split('\t'));return t;}}
@@ -28,19 +29,22 @@ public static class WeintekAlarms {
    foreach(var ss in m.Elements().Where(x=>x.Name.LocalName=="Sections"))foreach(var s in ss.Elements())Walk(s,name+".",off,map);}}
  // Ornekten: DB no + 4 haneli byte + bit (DBnBit-4000611 = DB40, 61.1).
  public static string Address(int db,int bit){if(bit/8>9999)throw new Exception("Byte offset above 9999; no Weintek address.");return "DBnBit-"+db+(bit/8).ToString("D4")+(bit%8);}
+ public static string WordAddress(int db,int bit){if(bit/8>9999)throw new Exception("Byte offset above 9999; no Weintek address.");return "DBn-"+db+(bit/8).ToString("D4");}
  public static List<string> Generate(string output,string plcConnection,List<DbInfo> dbs){
   var t=Template();var row0=t.Rows[0];t.Rows.Clear();Func<string,int> col=h=>{int i=Array.IndexOf(t.Headers,h);if(i<0)throw new Exception("Weintek template is missing column: "+h);return i;};
   var report=new List<string>{"PLC;DB;Name;Status;Detail"};var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   foreach(var db in dbs){try{
     if(db.XmlPath==null)throw new Exception(db.Error??"DB XML yok.");var members=Members(db.XmlPath);int n=0;var missing=new List<string>();
     string folder=string.IsNullOrEmpty(db.Folder)?"":db.Folder+".",b=HmiAlarms.Base(db.Name);
-    foreach(var r in Rules){Tuple<string,int?> m;string key=members.Keys.FirstOrDefault(k=>string.Equals(k,r[0],StringComparison.OrdinalIgnoreCase));if(key==null||!members.TryGetValue(key,out m))continue;
-     if(m.Item1!="bool"){missing.Add(key+" is not Bool");continue;}if(m.Item2==null){missing.Add(key+" has no absolute address (optimized DB?)");continue;}
-     string path=(db.PlcName??"PLC_1")+".Blocks."+folder+db.Name+"."+key;if(!seen.Add(path))continue;string address=Address(db.Number,m.Item2.Value);
-     var row=(string[])row0.Clone();row[col("Category")]=r[2]+": Category "+r[2];row[col("Address Type")]="Bit";
+    foreach(var r in Rules){if(r.Length>3&&!string.Equals(r[3],db.InstanceOfName,StringComparison.OrdinalIgnoreCase))continue;bool word=r.Length>4&&r[4]=="word";
+     Tuple<string,int?> m;string key=members.Keys.FirstOrDefault(k=>string.Equals(k,r[0],StringComparison.OrdinalIgnoreCase));if(key==null||!members.TryGetValue(key,out m))continue;
+     if(word?m.Item1!="word"&&m.Item1!="uint"&&m.Item1!="int":m.Item1!="bool"){missing.Add(key+" is not "+(word?"16-bit":"Bool"));continue;}if(m.Item2==null){missing.Add(key+" has no absolute address (optimized DB?)");continue;}
+     string path=(db.PlcName??"PLC_1")+".Blocks."+folder+db.Name+"."+key;if(!seen.Add(path))continue;string address=word?WordAddress(db.Number,m.Item2.Value):Address(db.Number,m.Item2.Value);
+     var row=(string[])row0.Clone();row[col("Category")]=r[2]+": Category "+r[2];row[col("Address Type")]=word?"Word":"Bit";
+     if(word){row[col("Data Format (Read)")]="16-bit Unsigned";row[col("Condition")]="wd: >";}
      foreach(var s in new[]{"Read","Condition"}){row[col("PLC Name ("+s+")")]=plcConnection;row[col("Device Type ("+s+")")]=path;row[col("User-defined Tag ("+s+")")]="True";row[col("Address ("+s+")")]=address;}
      row[col("Content")]=HmiAlarms.Human(b)+(r[1].Length>0?" "+r[1]:"")+".";t.Rows.Add(row);n++;}
-    if(n==0)throw new Exception(missing.Count>0?string.Join(" | ",missing):"No known alarm member (atRed / fault.*).");
+    if(n==0)throw new Exception(missing.Count>0?string.Join(" | ",missing):"No known alarm member for this DB type.");
     report.Add(ConvertTags.Csv(db,"ADD",n+" alarms"+(missing.Count>0?" / skipped: "+string.Join(" | ",missing):"")));
    }catch(Exception e){report.Add(ConvertTags.Csv(db,"HELD",e.Message));}}
   Xls.Write(output,"Event",new[]{t.Version,t.Headers}.Concat(t.Rows).ToList());report.Add(";;;SUMMARY;"+t.Rows.Count+" Weintek alarms");return report;
